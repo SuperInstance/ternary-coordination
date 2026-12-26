@@ -14,15 +14,27 @@ pub struct Complex {
 }
 
 impl Complex {
-    pub fn new(re: f64, im: f64) -> Self { Complex { re, im } }
-    pub fn real(r: f64) -> Self { Complex { re: r, im: 0.0 } }
-    pub fn zero() -> Self { Complex { re: 0.0, im: 0.0 } }
-    
+    pub fn new(re: f64, im: f64) -> Self {
+        Complex { re, im }
+    }
+    pub fn real(r: f64) -> Self {
+        Complex { re: r, im: 0.0 }
+    }
+    pub fn zero() -> Self {
+        Complex { re: 0.0, im: 0.0 }
+    }
+
     pub fn add(self, other: Self) -> Self {
-        Complex { re: self.re + other.re, im: self.im + other.im }
+        Complex {
+            re: self.re + other.re,
+            im: self.im + other.im,
+        }
     }
     pub fn sub(self, other: Self) -> Self {
-        Complex { re: self.re - other.re, im: self.im - other.im }
+        Complex {
+            re: self.re - other.re,
+            im: self.im - other.im,
+        }
     }
     pub fn mul(self, other: Self) -> Self {
         Complex {
@@ -31,13 +43,19 @@ impl Complex {
         }
     }
     pub fn scale(self, s: f64) -> Self {
-        Complex { re: self.re * s, im: self.im * s }
+        Complex {
+            re: self.re * s,
+            im: self.im * s,
+        }
     }
     pub fn abs(self) -> f64 {
         (self.re * self.re + self.im * self.im).sqrt()
     }
     pub fn conj(self) -> Self {
-        Complex { re: self.re, im: -self.im }
+        Complex {
+            re: self.re,
+            im: -self.im,
+        }
     }
 }
 
@@ -55,9 +73,13 @@ impl std::fmt::Display for Complex {
 
 /// Convert a ternary matrix to a complex-valued matrix.
 pub fn to_complex_matrix(m: &TernaryMatrix) -> Vec<Vec<Complex>> {
-    (0..m.rows).map(|r| {
-        (0..m.cols).map(|c| Complex::real(m.get(r, c).to_i32() as f64)).collect()
-    }).collect()
+    (0..m.rows)
+        .map(|r| {
+            (0..m.cols)
+                .map(|c| Complex::real(m.get(r, c).to_i32() as f64))
+                .collect()
+        })
+        .collect()
 }
 
 /// Compute eigenvalues of a ternary matrix (up to 3×3) by solving the characteristic polynomial.
@@ -88,16 +110,18 @@ fn eigenvalues_2x2(m: &TernaryMatrix) -> Vec<Complex> {
 fn eigenvalues_3x3(m: &TernaryMatrix) -> Vec<Complex> {
     // Characteristic polynomial: λ³ - tr(A)λ² + (sum of 2×2 minors)λ - det(A) = 0
     let entries = |r: usize, c: usize| m.get(r, c).to_i32() as f64;
-    
+
     let trace = entries(0, 0) + entries(1, 1) + entries(2, 2);
-    
+
     // Sum of 2×2 principal minors
     let minor_sum = entries(0, 0) * entries(1, 1) - entries(0, 1) * entries(1, 0)
-                  + entries(0, 0) * entries(2, 2) - entries(0, 2) * entries(2, 0)
-                  + entries(1, 1) * entries(2, 2) - entries(1, 2) * entries(2, 1);
-    
+        + entries(0, 0) * entries(2, 2)
+        - entries(0, 2) * entries(2, 0)
+        + entries(1, 1) * entries(2, 2)
+        - entries(1, 2) * entries(2, 1);
+
     let det = m.determinant().map(|d| d.to_i32() as f64).unwrap_or(0.0);
-    
+
     solve_cubic(1.0, -trace, minor_sum, -det)
 }
 
@@ -125,14 +149,14 @@ fn solve_cubic(a3: f64, a2: f64, a1: f64, a0: f64) -> Vec<Complex> {
     let p = a2 / a3;
     let q = a1 / a3;
     let r = a0 / a3;
-    
+
     // Substituion x = t - p/3: t³ + pt + qt + r becomes depressed cubic
     // t³ + αt + β = 0
     let alpha = q - p * p / 3.0;
     let beta = 2.0 * p * p * p / 27.0 - p * q / 3.0 + r;
-    
+
     let disc = -4.0 * alpha * alpha * alpha - 27.0 * beta * beta;
-    
+
     if disc.abs() < 1e-10 {
         // Repeated roots
         if alpha.abs() < 1e-10 && beta.abs() < 1e-10 {
@@ -140,20 +164,24 @@ fn solve_cubic(a3: f64, a2: f64, a1: f64, a0: f64) -> Vec<Complex> {
             return vec![Complex::real(t); 3];
         }
     }
-    
+
     // Use numerical approach for robustness
     let mut roots = Vec::new();
-    
+
     // Try to find a real root first
     for guess in [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0] {
         let mut x = guess;
         for _ in 0..100 {
             let fx = x * x * x + p * x * x + q * x + r;
             let fpx = 3.0 * x * x + 2.0 * p * x + q;
-            if fpx.abs() < 1e-14 { break; }
+            if fpx.abs() < 1e-14 {
+                break;
+            }
             let dx = fx / fpx;
             x -= dx;
-            if dx.abs() < 1e-12 { break; }
+            if dx.abs() < 1e-12 {
+                break;
+            }
         }
         let fx = x * x * x + p * x * x + q * x + r;
         if fx.abs() < 1e-8 {
@@ -162,10 +190,12 @@ fn solve_cubic(a3: f64, a2: f64, a1: f64, a0: f64) -> Vec<Complex> {
             if is_new {
                 roots.push(Complex::real(x));
             }
-            if roots.len() == 3 { break; }
+            if roots.len() == 3 {
+                break;
+            }
         }
     }
-    
+
     // If we have less than 3 real roots, find complex ones via quadratic of remaining factor
     if roots.len() == 1 {
         let r0 = roots[0].re;
@@ -195,18 +225,21 @@ fn solve_cubic(a3: f64, a2: f64, a1: f64, a0: f64) -> Vec<Complex> {
             roots.push(Complex::real(t1 - p / 3.0));
         }
     }
-    
+
     // Ensure we return exactly 3 roots (pad with zeros if numerical issues)
     while roots.len() < 3 {
         roots.push(Complex::real(-p / 3.0));
     }
-    
+
     roots
 }
 
 /// Compute the spectral radius (maximum absolute eigenvalue) of a ternary matrix.
 pub fn spectral_radius(m: &TernaryMatrix) -> f64 {
-    eigenvalues(m).iter().map(|e| e.abs()).fold(0.0_f64, f64::max)
+    eigenvalues(m)
+        .iter()
+        .map(|e| e.abs())
+        .fold(0.0_f64, f64::max)
 }
 
 /// Check if a mixing matrix leads to consensus convergence.
@@ -215,7 +248,9 @@ pub fn spectral_radius(m: &TernaryMatrix) -> f64 {
 /// 2. All other eigenvalues have |λ| < 1
 pub fn converges(m: &TernaryMatrix) -> bool {
     let eigs = eigenvalues(m);
-    let has_one = eigs.iter().any(|e| (e.re - 1.0).abs() < 1e-6 && e.im.abs() < 1e-6);
+    let has_one = eigs
+        .iter()
+        .any(|e| (e.re - 1.0).abs() < 1e-6 && e.im.abs() < 1e-6);
     let others_bounded = eigs.iter().all(|e| {
         (e.re - 1.0).abs() < 1e-6 && e.im.abs() < 1e-6 // eigenvalue is 1
         || e.abs() < 1.0 + 1e-6 // or |λ| ≤ 1
@@ -270,7 +305,7 @@ mod tests {
         let sum = a.add(b);
         assert!((sum.re - 4.0).abs() < 1e-10);
         assert!((sum.im - 6.0).abs() < 1e-10);
-        
+
         let prod = a.mul(b);
         assert!((prod.re - (-5.0)).abs() < 1e-10);
         assert!((prod.im - 10.0).abs() < 1e-10);

@@ -3,8 +3,8 @@
 //! Supports multiplication, transpose, determinant, inverse (when it exists),
 //! and row reduction over the ternary field.
 
-use serde::{Deserialize, Serialize};
 use crate::ternary::Ternary;
+use serde::{Deserialize, Serialize};
 
 /// A matrix with ternary entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,11 +106,17 @@ impl TernaryMatrix {
         if self.rows != other.rows || self.cols != other.cols {
             return None;
         }
-        let data: Vec<Ternary> = self.data.iter()
+        let data: Vec<Ternary> = self
+            .data
+            .iter()
             .zip(other.data.iter())
             .map(|(&a, &b)| a.add(b))
             .collect();
-        Some(TernaryMatrix { rows: self.rows, cols: self.cols, data })
+        Some(TernaryMatrix {
+            rows: self.rows,
+            cols: self.cols,
+            data,
+        })
     }
 
     /// Determinant for square matrices. Uses cofactor expansion.
@@ -140,7 +146,11 @@ impl TernaryMatrix {
                 let mut det = Ternary::Zero;
                 for c in 0..n {
                     let cofactor = self.minor(0, c);
-                    let sign = if c % 2 == 0 { Ternary::Pos } else { Ternary::Neg };
+                    let sign = if c % 2 == 0 {
+                        Ternary::Pos
+                    } else {
+                        Ternary::Neg
+                    };
                     det = det.add(sign.mul(self.get(0, c)).mul(cofactor.det_recursive()));
                 }
                 det
@@ -153,18 +163,28 @@ impl TernaryMatrix {
         let n = self.rows - 1;
         let mut data = Vec::with_capacity(n * n);
         for ri in 0..self.rows {
-            if ri == r { continue; }
+            if ri == r {
+                continue;
+            }
             for ci in 0..self.cols {
-                if ci == c { continue; }
+                if ci == c {
+                    continue;
+                }
                 data.push(self.get(ri, ci));
             }
         }
-        TernaryMatrix { rows: n, cols: n, data }
+        TernaryMatrix {
+            rows: n,
+            cols: n,
+            data,
+        }
     }
 
     /// Compute the inverse over Z/3Z, if it exists (determinant must be nonzero).
     pub fn inverse(&self) -> Option<TernaryMatrix> {
-        if self.rows != self.cols { return None; }
+        if self.rows != self.cols {
+            return None;
+        }
         let det = self.determinant()?;
         let det_inv = det.inv()?;
         Some(self.adjugate().scale(det_inv))
@@ -176,12 +196,20 @@ impl TernaryMatrix {
         let mut data = Vec::with_capacity(n * n);
         for c in 0..n {
             for r in 0..n {
-                let sign = if (r + c) % 2 == 0 { Ternary::Pos } else { Ternary::Neg };
+                let sign = if (r + c) % 2 == 0 {
+                    Ternary::Pos
+                } else {
+                    Ternary::Neg
+                };
                 let cofactor = sign.mul(self.minor(r, c).det_recursive());
                 data.push(cofactor);
             }
         }
-        TernaryMatrix { rows: n, cols: n, data }
+        TernaryMatrix {
+            rows: n,
+            cols: n,
+            data,
+        }
     }
 
     /// Row reduction to row echelon form over Z/3Z.
@@ -190,7 +218,9 @@ impl TernaryMatrix {
         let mut m = self.clone();
         let mut pivot_row = 0;
         for col in 0..m.cols {
-            if pivot_row >= m.rows { break; }
+            if pivot_row >= m.rows {
+                break;
+            }
             // Find pivot
             let mut found = None;
             for r in pivot_row..m.rows {
@@ -199,7 +229,9 @@ impl TernaryMatrix {
                     break;
                 }
             }
-            let Some(pr) = found else { continue; };
+            let Some(pr) = found else {
+                continue;
+            };
             // Swap rows
             if pr != pivot_row {
                 for c in 0..m.cols {
@@ -216,9 +248,13 @@ impl TernaryMatrix {
             }
             // Eliminate below
             for r in 0..m.rows {
-                if r == pivot_row { continue; }
+                if r == pivot_row {
+                    continue;
+                }
                 let factor = m.get(r, col);
-                if factor.is_zero() { continue; }
+                if factor.is_zero() {
+                    continue;
+                }
                 for c in 0..m.cols {
                     let val = m.get(r, c).sub(factor.mul(m.get(pivot_row, c)));
                     m.set(r, c, val);
@@ -254,11 +290,7 @@ mod tests {
     #[test]
     fn test_identity_mul() {
         let id = TernaryMatrix::identity(3);
-        let a = TernaryMatrix::from_i32_slice(3, 3, &[
-            1, -1, 0,
-            0, 1, 1,
-            -1, 0, 1,
-        ]).unwrap();
+        let a = TernaryMatrix::from_i32_slice(3, 3, &[1, -1, 0, 0, 1, 1, -1, 0, 1]).unwrap();
         assert_eq!(id.mul(&a).unwrap(), a);
         assert_eq!(a.mul(&id).unwrap(), a);
     }
@@ -278,10 +310,7 @@ mod tests {
 
     #[test]
     fn test_transpose() {
-        let a = TernaryMatrix::from_i32_slice(2, 3, &[
-            1, -1, 0,
-            0, 1, 1,
-        ]).unwrap();
+        let a = TernaryMatrix::from_i32_slice(2, 3, &[1, -1, 0, 0, 1, 1]).unwrap();
         let t = a.transpose();
         assert_eq!(t.rows, 3);
         assert_eq!(t.cols, 2);
@@ -295,10 +324,7 @@ mod tests {
 
     #[test]
     fn test_double_transpose() {
-        let a = TernaryMatrix::from_i32_slice(2, 3, &[
-            1, -1, 0,
-            0, 1, 1,
-        ]).unwrap();
+        let a = TernaryMatrix::from_i32_slice(2, 3, &[1, -1, 0, 0, 1, 1]).unwrap();
         assert_eq!(a.transpose().transpose(), a);
     }
 
@@ -330,11 +356,7 @@ mod tests {
         // [0 1 0]
         // det = 1*(0*0 - 1*1) - 1*(1*0 - 1*0) + 1*(1*1 - 0*0)
         //     = 1*(-1) - 1*(0) + 1*(1) = -1 + 0 + 1 = 0
-        let m = TernaryMatrix::from_i32_slice(3, 3, &[
-            1, 1, 1,
-            1, 0, 1,
-            0, 1, 0,
-        ]).unwrap();
+        let m = TernaryMatrix::from_i32_slice(3, 3, &[1, 1, 1, 1, 0, 1, 0, 1, 0]).unwrap();
         assert_eq!(m.determinant(), Some(Ternary::Zero));
     }
 
@@ -374,8 +396,8 @@ mod tests {
         // Row 0 should be [1 1] (pivot at col 0, but col 1 = 1, not zero because
         // row echelon doesn't guarantee reduced form for non-trivial row)
         // Actually, our algorithm eliminates BOTH above and below.
-        // R1 is [1 1]. Pivot = 1 at (0,0). Scale row by inv(1)=1. 
-        // R2 = R2 - 1*R1 = [1-1, 1-1] = [0, 0]. 
+        // R1 is [1 1]. Pivot = 1 at (0,0). Scale row by inv(1)=1.
+        // R2 = R2 - 1*R1 = [1-1, 1-1] = [0, 0].
         assert_eq!(reduced.get(0, 0), Ternary::Pos);
         // After normalization: R1 has pivot at col 0, no more pivots.
         assert_eq!(reduced.get(1, 0), Ternary::Zero);

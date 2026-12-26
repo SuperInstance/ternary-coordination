@@ -5,8 +5,8 @@
 //! range from -1 to +1. It was used in the Setun computer (1958, Moscow State University)
 //! and studied by Donald Knuth and others.
 
-use serde::{Deserialize, Serialize};
 use crate::ternary::Ternary;
+use serde::{Deserialize, Serialize};
 
 /// A balanced ternary number: any i32 represented as Σ digits[i] × 3^i.
 /// digits[0] is the least significant trit.
@@ -25,7 +25,9 @@ impl BalancedTernary {
 
     /// Create zero.
     pub fn zero() -> Self {
-        BalancedTernary { digits: vec![Ternary::Zero] }
+        BalancedTernary {
+            digits: vec![Ternary::Zero],
+        }
     }
 
     /// Create from an i32 value.
@@ -65,26 +67,26 @@ impl BalancedTernary {
         let max_len = self.digits.len().max(other.digits.len()) + 2;
         let mut digits = Vec::with_capacity(max_len);
         let mut carry = Ternary::Zero;
-        
+
         for i in 0..max_len {
             let a = self.digits.get(i).copied().unwrap_or(Ternary::Zero);
             let b = other.digits.get(i).copied().unwrap_or(Ternary::Zero);
             let raw = a.to_i32() + b.to_i32() + carry.to_i32();
-            
+
             let (digit, new_carry) = match raw {
                 -3 => (Ternary::Zero, Ternary::Neg),
                 -2 => (Ternary::Pos, Ternary::Neg),
                 -1 => (Ternary::Neg, Ternary::Zero),
-                0  => (Ternary::Zero, Ternary::Zero),
-                1  => (Ternary::Pos, Ternary::Zero),
-                2  => (Ternary::Neg, Ternary::Pos),
-                3  => (Ternary::Zero, Ternary::Pos),
+                0 => (Ternary::Zero, Ternary::Zero),
+                1 => (Ternary::Pos, Ternary::Zero),
+                2 => (Ternary::Neg, Ternary::Pos),
+                3 => (Ternary::Zero, Ternary::Pos),
                 _ => unreachable!("ternary sum out of range: {}", raw),
             };
             digits.push(digit);
             carry = new_carry;
         }
-        
+
         BalancedTernary::from_digits(digits)
     }
 
@@ -124,11 +126,15 @@ impl BalancedTernary {
         if self.digits.is_empty() {
             return "0".to_string();
         }
-        self.digits.iter().rev().map(|d| match d {
-            Ternary::Neg => '-',
-            Ternary::Zero => '0',
-            Ternary::Pos => '+',
-        }).collect()
+        self.digits
+            .iter()
+            .rev()
+            .map(|d| match d {
+                Ternary::Neg => '-',
+                Ternary::Zero => '0',
+                Ternary::Pos => '+',
+            })
+            .collect()
     }
 }
 
@@ -211,7 +217,9 @@ mod tests {
 
     #[test]
     fn test_roundtrip_large() {
-        let values = [100, -100, 1000, -1000, 987654, -987654, 715827882, -715827882];
+        let values = [
+            100, -100, 1000, -1000, 987654, -987654, 715827882, -715827882,
+        ];
         for &v in &values {
             let bt = BalancedTernary::from_i32(v);
             assert_eq!(bt.to_i32(), v, "roundtrip failed for {}", v);
@@ -257,7 +265,7 @@ mod tests {
         let a = BalancedTernary::from_i32(5);
         let neg = a.mul_trit(Ternary::Neg);
         assert_eq!(neg.to_i32(), -5);
-        
+
         let zero = a.mul_trit(Ternary::Zero);
         assert_eq!(zero.to_i32(), 0);
     }
@@ -266,10 +274,10 @@ mod tests {
     fn test_display() {
         let one = BalancedTernary::from_i32(1);
         assert_eq!(format!("{}", one), "+");
-        
+
         let two = BalancedTernary::from_i32(2);
         assert_eq!(format!("{}", two), "+-");
-        
+
         let zero = BalancedTernary::from_i32(0);
         assert_eq!(format!("{}", zero), "0");
     }

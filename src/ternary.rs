@@ -134,7 +134,12 @@ mod tests {
     #[test]
     fn test_negation_involution() {
         for t in Ternary::all() {
-            assert_eq!(t.neg().neg(), t, "negation of negation should be identity for {:?}", t);
+            assert_eq!(
+                t.neg().neg(),
+                t,
+                "negation of negation should be identity for {:?}",
+                t
+            );
         }
     }
 
