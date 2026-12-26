@@ -211,7 +211,7 @@ pub trait TernaryGroup {
     type Element;
     fn identity() -> Self::Element;
     fn op(a: &Self::Element, b: &Self::Element) -> Self::Element;
-    fn inv(a: &Self::Element) -> Self::Element;
+    fn inv(a: &Self::Element) -> Option<Self::Element>;
 }
 
 /// The additive group of Z/3Z.
@@ -225,8 +225,8 @@ impl TernaryGroup for AdditiveGroup {
     fn op(a: &Ternary, b: &Ternary) -> Ternary {
         a.add(*b)
     }
-    fn inv(a: &Ternary) -> Ternary {
-        a.neg()
+    fn inv(a: &Ternary) -> Option<Ternary> {
+        Some(a.neg())
     }
 }
 
@@ -241,14 +241,14 @@ impl TernaryGroup for MultiplicativeGroup {
     fn op(a: &Ternary, b: &Ternary) -> Ternary {
         a.mul(*b)
     }
-    fn inv(a: &Ternary) -> Ternary {
-        a.inv().expect("nonzero has inverse")
+    fn inv(a: &Ternary) -> Option<Ternary> {
+        a.inv()
     }
 }
 
 /// A ternary module: vectors over Z/3Z.
 pub trait TernaryModule {
-    fn zero(dim: usize) -> Vec<Ternary>;
+    fn zero(dim: usize) -> Option<Vec<Ternary>>;
     fn add(a: &[Ternary], b: &[Ternary]) -> Option<Vec<Ternary>>;
     fn scale(scalar: Ternary, v: &[Ternary]) -> Vec<Ternary>;
 }
@@ -257,8 +257,8 @@ pub trait TernaryModule {
 pub struct VectorModule;
 
 impl TernaryModule for VectorModule {
-    fn zero(dim: usize) -> Vec<Ternary> {
-        vec![Ternary::Zero; dim]
+    fn zero(dim: usize) -> Option<Vec<Ternary>> {
+        (dim <= 1 << 20).then(|| vec![Ternary::Zero; dim])
     }
 
     fn add(a: &[Ternary], b: &[Ternary]) -> Option<Vec<Ternary>> {
@@ -346,7 +346,7 @@ mod tests {
             AdditiveGroup::op(&Ternary::Pos, &Ternary::Neg),
             Ternary::Zero
         );
-        assert_eq!(AdditiveGroup::inv(&Ternary::Pos), Ternary::Neg);
+        assert_eq!(AdditiveGroup::inv(&Ternary::Pos).unwrap(), Ternary::Neg);
     }
 
     #[test]
@@ -357,12 +357,15 @@ mod tests {
             MultiplicativeGroup::op(&Ternary::Neg, &Ternary::Neg),
             Ternary::Pos
         );
-        assert_eq!(MultiplicativeGroup::inv(&Ternary::Neg), Ternary::Neg);
+        assert_eq!(
+            MultiplicativeGroup::inv(&Ternary::Neg).unwrap(),
+            Ternary::Neg
+        );
     }
 
     #[test]
     fn test_vector_module() {
-        let zero = VectorModule::zero(3);
+        let zero = VectorModule::zero(3).unwrap();
         assert_eq!(zero, vec![Ternary::Zero; 3]);
 
         let a = vec![Ternary::Pos, Ternary::Neg, Ternary::Zero];

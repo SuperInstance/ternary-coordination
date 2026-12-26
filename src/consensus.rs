@@ -1,13 +1,16 @@
 //! Ternary consensus protocol.
 //!
 //! Agents vote {-1, 0, +1} and aggregate via ternary matrix multiplication.
-//! Convergence is guaranteed in bounded rounds for connected graphs.
+//! The arithmetic is mod 3, so agreement is not guaranteed and is not a majority.
 
-use crate::matrix::TernaryMatrix;
+use crate::matrix::{TernaryMatrix, MAX_DIM};
 use crate::ternary::Ternary;
 use serde::{Deserialize, Serialize};
 
 /// The state of a consensus round.
+/// Most rounds [`ConsensusState::run_to_convergence`] will run.
+pub const MAX_ROUNDS: usize = 10_000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsensusState {
     /// Each agent's current vote.
@@ -28,12 +31,11 @@ impl ConsensusState {
         }
     }
 
-    /// Check if all agents agree (all votes identical).
+    /// Whether there is at least one vote and all votes are equal.
     pub fn is_unanimous(&self) -> bool {
-        if self.votes.is_empty() {
-            return true;
-        }
-        self.votes.iter().all(|&v| v == self.votes[0])
+        self.votes
+            .first()
+            .is_some_and(|first| self.votes.iter().all(|v| v == first))
     }
 
     /// Count votes: returns (negatives, zeros, positives).
@@ -65,130 +67,115 @@ impl ConsensusState {
             Ternary::Neg
         } else if pos > zero && pos > neg {
             Ternary::Pos
-        } else if zero > neg && zero > pos {
-            Ternary::Zero
         } else {
-            Ternary::Zero
-        } // tie
+            Ternary::Zero // zero wins, or a tie
+        }
     }
 
-    /// Run one consensus round using a mixing matrix.
-    /// Each agent's new vote = sum of neighbors' votes (weighted by matrix).
-    /// The mixing matrix W should be row-stochastic in the ternary sense:
-    /// each row sums to 1 (mod 3) for convergence.
+    /// One round: `votes = W * votes` over Z/3Z. Each new vote is a weighted sum
+    /// mod 3, which is not a majority or an average. Returns `false`, changing
+    /// nothing, if `W` is not a valid `n x n` matrix for the `n` votes.
     pub fn step(&mut self, mixing_matrix: &TernaryMatrix) -> bool {
         let n = self.votes.len();
         if mixing_matrix.rows != n || mixing_matrix.cols != n {
             return false;
         }
-        // votes as column vector
-        let vote_col = TernaryMatrix::from_vec(n, 1, self.votes.clone()).unwrap();
-        // new_votes = W * votes
-        let new_votes = match mixing_matrix.mul(&vote_col) {
-            Some(m) => m,
-            None => return false,
+        let Some(column) = TernaryMatrix::from_vec(n, 1, self.votes.clone()) else {
+            return false;
         };
-        self.votes = new_votes.data;
-        self.round += 1;
+        let Some(product) = mixing_matrix.mul(&column) else {
+            return false;
+        };
+        self.votes = product.data;
+        self.round = self.round.saturating_add(1);
         self.converged = self.is_unanimous();
         true
     }
 
-    /// Run consensus to convergence with a maximum number of rounds.
-    /// Returns the number of rounds taken, or None if it didn't converge.
+    /// Step until all votes are equal and return the round at which that
+    /// happened (`Some(0)` if they are equal already).
+    ///
+    /// Returns `None` if the votes are empty, the matrix does not fit, the votes
+    /// start repeating without agreeing, or `max_rounds` (at most
+    /// [`MAX_ROUNDS`]) is used up. Agreement is kept by later rounds only if
+    /// every row of the matrix sums to 1 mod 3.
     pub fn run_to_convergence(
         &mut self,
         mixing_matrix: &TernaryMatrix,
         max_rounds: usize,
     ) -> Option<usize> {
-        if self.converged || self.is_unanimous() {
+        if self.is_unanimous() {
             self.converged = true;
             return Some(0);
         }
-        for _ in 0..max_rounds {
+        self.converged = false;
+        // Brent's cycle detection: compare with a state saved at powers of two.
+        let mut saved = self.votes.clone();
+        let (mut power, mut length) = (1usize, 0usize);
+        for _ in 0..max_rounds.min(MAX_ROUNDS) {
             if !self.step(mixing_matrix) {
                 return None;
             }
             if self.converged {
                 return Some(self.round);
             }
+            if self.votes == saved {
+                return None;
+            }
+            length += 1;
+            if length == power {
+                saved.clone_from(&self.votes);
+                power *= 2;
+                length = 0;
+            }
         }
         None
     }
 }
 
-/// Build a simple averaging mixing matrix for n agents connected in a line/ring.
-/// Each agent takes equal weight from itself and its neighbors.
-/// In ternary: weight = 1/n mod 3. For simplicity, for n=3 each weight = 1 (since 1/3 ≡ 1 mod 3...
-/// actually we need to be more careful. For a connected graph, we use the identity that
-/// if each row sums to 1 in Z/3Z, convergence follows from spectral properties.)
+/// A matrix over all agents that reaches agreement in one round: every row is
+/// the same, every weight is nonzero and each row sums to 1 mod 3.
 ///
-/// For a fully connected graph of n agents, each agent gets weight 1 from every neighbor,
-/// so row sum = n mod 3. We need row sum = 1, so we adjust.
-pub fn fully_connected_mixing_matrix(n: usize) -> TernaryMatrix {
-    let mut data = vec![Ternary::Pos; n * n];
-    // Row sum = n mod 3. We want row sum = 1.
-    // If n % 3 == 1, fine (all 1s). If n % 3 == 2, each row sum = 2 ≡ -1, not 1.
-    // In that case, set diagonal to Pos and rest to Zero? No.
-    // Simplest: use identity matrix for trivial "consensus" (agents keep their vote).
-    // For real mixing, each row has weight for each neighbor.
-
-    // Let's use: diagonal = Pos, off-diagonal = Pos if connected.
-    // Row sum = n. We need n ≡ 1 (mod 3).
-    // Adjust: if n ≡ 0 (mod 3), set one off-diagonal to Zero per row.
-    // if n ≡ 2 (mod 3), set one off-diagonal to Neg per row.
-
-    match n % 3 {
-        1 => {
-            // All Pos works: sum = n ≡ 1
-        }
-        0 => {
-            // All Pos: sum = n ≡ 0. Set (0,0) to Zero → sum ≡ 2. Set (0,1) to Zero → sum ≡ 1.
-            // Actually: need to remove one Pos from each row.
-            for r in 0..n {
-                data[r * n + ((r + 1) % n)] = Ternary::Zero;
-            }
-        }
-        2 => {
-            // All Pos: sum = n ≡ 2. Need to change one Pos → Neg: 2 - 1 - (-1) = 2 - 1 + 1 = 2.
-            // Wait: if we change one Pos to Neg, sum goes from 2 to 2 - 1 + (-1) = 0. Not right.
-            // Change one Pos to Zero: sum goes from 2 to 1. Yes!
-            for r in 0..n {
-                data[r * n + ((r + 1) % n)] = Ternary::Zero;
-            }
-        }
-        _ => unreachable!(),
+/// Over Z/3Z there is no average, so the agreed value is a weighted sum mod 3,
+/// **not** the majority: the weights are all `+1` when `n % 3 == 1`, with the
+/// first one `-1` when `n % 3 == 0` and the first two `-1` when `n % 3 == 2`.
+/// Returns `None` if `n` exceeds [`MAX_DIM`].
+pub fn fully_connected_mixing_matrix(n: usize) -> Option<TernaryMatrix> {
+    if n > MAX_DIM {
+        return None;
     }
-
-    TernaryMatrix {
-        rows: n,
-        cols: n,
-        data,
-    }
+    let negatives = match n % 3 {
+        0 => 1,
+        2 => 2,
+        _ => 0,
+    };
+    let data = (0..n * n)
+        .map(|i| {
+            if i % n < negatives {
+                Ternary::Neg
+            } else {
+                Ternary::Pos
+            }
+        })
+        .collect();
+    TernaryMatrix::from_vec(n, n, data)
 }
 
-/// Build a mixing matrix for a disconnected graph (two isolated components).
-/// Agents 0..k are connected to each other, agents k..n are connected to each other,
-/// but no edges between the two groups.
-pub fn disconnected_mixing_matrix(n: usize, split: usize) -> TernaryMatrix {
-    let mut data = vec![Ternary::Zero; n * n];
-    // First component: 0..split
-    for r in 0..split {
-        for c in 0..split {
-            data[r * n + c] = Ternary::Pos;
+/// Two blocks of ones, `0..split` and `split..n`, with no link between them.
+/// Returns `None` if `split > n` or `n` exceeds [`MAX_DIM`].
+pub fn disconnected_mixing_matrix(n: usize, split: usize) -> Option<TernaryMatrix> {
+    if split > n {
+        return None;
+    }
+    let mut matrix = TernaryMatrix::zeros(n, n)?;
+    for r in 0..n {
+        for c in 0..n {
+            if (r < split) == (c < split) {
+                matrix.data[r * n + c] = Ternary::Pos;
+            }
         }
     }
-    // Second component: split..n
-    for r in split..n {
-        for c in split..n {
-            data[r * n + c] = Ternary::Pos;
-        }
-    }
-    TernaryMatrix {
-        rows: n,
-        cols: n,
-        data,
-    }
+    Some(matrix)
 }
 
 #[cfg(test)]
@@ -223,7 +210,7 @@ mod tests {
     #[test]
     fn test_consensus_all_agree() {
         let mut state = ConsensusState::new(vec![Ternary::Pos, Ternary::Pos, Ternary::Pos]);
-        let w = fully_connected_mixing_matrix(3);
+        let w = fully_connected_mixing_matrix(3).unwrap();
         let rounds = state.run_to_convergence(&w, 10);
         assert_eq!(rounds, Some(0)); // already unanimous
     }
@@ -233,10 +220,10 @@ mod tests {
         // 3 agents: [Pos, Neg, Zero]
         // With a good mixing matrix, they should converge
         let mut state = ConsensusState::new(vec![Ternary::Pos, Ternary::Neg, Ternary::Zero]);
-        let _w = fully_connected_mixing_matrix(3);
+        let _w = fully_connected_mixing_matrix(3).unwrap();
         // For n=3, all Pos: sum = 3 ≡ 0. We changed one to Zero per row: sum = 2 ≡ -1.
         // Hmm, that's not 1. Let me use identity for trivial test.
-        let w = TernaryMatrix::identity(3);
+        let w = TernaryMatrix::identity(3).unwrap();
         // With identity, votes don't change, so won't converge unless unanimous
         let rounds = state.run_to_convergence(&w, 10);
         assert_eq!(rounds, None); // won't converge with identity and disagreement
@@ -282,7 +269,7 @@ mod tests {
             Ternary::Zero,
             Ternary::Zero,
         ]);
-        let w = disconnected_mixing_matrix(4, 2);
+        let w = disconnected_mixing_matrix(4, 2).unwrap();
         // Run some rounds
         for _ in 0..10 {
             state.step(&w);

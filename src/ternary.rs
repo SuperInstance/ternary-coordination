@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 /// - `Neg` represents -1 ≡ 2 (mod 3)
 /// - `Zero` represents 0
 /// - `Pos` represents 1
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Ternary {
     Neg = -1,
+    #[default]
     Zero = 0,
     Pos = 1,
 }
@@ -22,7 +23,7 @@ impl Ternary {
     /// Convert from i32 to Ternary (mod 3).
     /// Maps: 0 → Zero, 1 → Pos, 2 → Neg (since 2 ≡ -1 mod 3).
     pub fn from_i32(v: i32) -> Self {
-        match ((v % 3) + 3) % 3 {
+        match v.rem_euclid(3) {
             0 => Ternary::Zero,
             1 => Ternary::Pos,
             2 => Ternary::Neg,
@@ -88,12 +89,6 @@ impl std::fmt::Display for Ternary {
             Ternary::Zero => write!(f, "0"),
             Ternary::Pos => write!(f, "+1"),
         }
-    }
-}
-
-impl Default for Ternary {
-    fn default() -> Self {
-        Ternary::Zero
     }
 }
 
