@@ -25,8 +25,8 @@ fn main() {
     println!("inverse exists: {}", inv.is_some()); // Some(TernaryMatrix) — invertible since det ≠ 0
 
     // Consensus
-    let mut state = ConsensusState::new(vec![Ternary::Pos, Ternary::Pos, Ternary::Zero]);
-    assert!(state.is_unanimous() == false);
+    let state = ConsensusState::new(vec![Ternary::Pos, Ternary::Pos, Ternary::Zero]);
+    assert!(!state.is_unanimous());
     let (negs, zeros, poss) = state.tally();
     println!("tally: {negs} neg, {zeros} zero, {poss} pos");
 
