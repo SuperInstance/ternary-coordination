@@ -1,8 +1,8 @@
 # ternary-coordination
 
-**Formal {-1, 0, +1} coordination algebra with ternary matrices, consensus, and provable convergence.**
+**Formal {-1, 0, +1} coordination algebra with ternary matrices, consensus and balanced ternary.**
 
-A Rust library that treats the three-valued domain {-1, 0, +1} as a first-class mathematical structure — the finite field **Z/3Z** — and builds a complete coordination framework on top of it: matrices, consensus protocols, algebraic proofs, spectral analysis, and balanced ternary arithmetic.
+A Rust library that treats the three-valued domain {-1, 0, +1} as a first-class mathematical structure — the finite field **Z/3Z** — and builds a complete coordination framework on top of it: matrices, a linear consensus step, exhaustive axiom checks, spectral analysis, and balanced ternary arithmetic.
 
 This is the mathematical backbone of the [ternary-MUD](https://github.com/SuperInstance) system.
 
@@ -12,31 +12,39 @@ This is the mathematical backbone of the [ternary-MUD](https://github.com/SuperI
 
 Most coordination systems use binary (agree/disagree) or continuous (0–1) values. Ternary adds a third option — **abstain** — that turns out to be remarkably powerful:
 
-- **{-1, 0, +1} ≅ Z/3Z**, one of only two finite fields with prime order that admits a natural "sign" interpretation
-- Balanced ternary (Knuth's favorite base) is **self-documenting**: the sign of a number is the sign of its most significant trit
-- Ternary consensus is **bounded**: in a connected graph of *n* agents, convergence is guaranteed within *O(n)* rounds
-- The structure is **small enough to exhaustively verify** — all 3³ = 27 ternary triples can be checked, making proofs mechanical
+- **{-1, 0, +1} ≅ Z/3Z**, the field with three elements, with names that read as signs
+- Balanced ternary is **self-documenting**: the sign of a number is the sign of its most significant trit
+- The structure is **small enough to exhaustively verify** — all 3³ = 27 ternary triples can be checked
+
+One thing it does **not** give you: arithmetic is modulo 3, so adding votes is not counting them. `1 + 1 = -1`. Use `ConsensusState::majority` when you want a majority.
 
 ### Historical Context
 
-**Balanced ternary** — where digits range from -1 to +1 instead of 0 to 2 — was first championed by **George Stibitz** in the 1940s and implemented in the Soviet **Setun** computer at Moscow State University (1958). The Setun used 18-trit words and was, by some accounts, the most cost-effective computer in the Soviet Union at the time. It ran at 3,000 operations/second on a 3-bit architecture.
-
-Donald Knuth wrote in *The Art of Computer Programming*:
+**Balanced ternary**, where digits run from -1 to +1 instead of 0 to 2, was the number system of the Soviet **Setun** computer built at Moscow State University in 1958. Donald Knuth wrote in *The Art of Computer Programming*:
 
 > "Perhaps the prettiest number system of all is the balanced ternary notation."
 
-The **Sethian** tradition (after mathematician James Seth) explored ternary logic for multi-valued decision systems. The connection between ternary arithmetic and consensus emerged from the observation that **Z/3Z is a field** — every nonzero element has a multiplicative inverse — which means linear algebra over ternary values works cleanly.
+---
+
+## Install
+
+```toml
+[dependencies]
+ternary-coordination = "0.2"
+```
+
+Published versions: see crates.io.
 
 ---
 
 ## Architecture
 
-```
+```text
 ternary-coordination/
 ├── src/
 │   ├── ternary.rs     // The Ternary type {-1, 0, +1} with Z/3Z arithmetic
 │   ├── matrix.rs      // Ternary matrices: multiply, determinant, inverse, row reduction
-│   ├── consensus.rs   // Ternary consensus protocol with convergence bounds
+│   ├── consensus.rs   // Ternary linear consensus step mod 3
 │   ├── algebra.rs     // Algebraic structures: TernaryRing, TernaryGroup, TernaryModule
 │   ├── spectrum.rs    // Eigenvalues and spectral radius over ℂ
 │   └── balance.rs     // Balanced ternary representation (i32 ↔ {-1,0,+1}ᵏ)
@@ -66,6 +74,7 @@ println!("{}", c); // pretty-prints the matrix
 
 // Determinant and inverse
 let det = a.determinant(); // Some(Ternary::Pos)
+assert_eq!(det, Some(Ternary::Pos));
 let inv = a.inverse();     // Some(TernaryMatrix) — invertible since det ≠ 0
 
 // Consensus
@@ -76,7 +85,7 @@ let (negs, zeros, poss) = state.tally();
 // Balanced ternary: every i32 has a unique {-1,0,+1} representation
 let bt = BalancedTernary::from_i32(2);  // 2 = 1×3 + (-1) → "+-"
 assert_eq!(bt.to_string_msb(), "+-");
-assert_eq!(bt.to_i32(), 2); // roundtrip
+assert_eq!(bt.to_i32(), Some(2)); // roundtrip
 
 // Verify Z/3Z is a field
 let (all_pass, failures) = TernaryRing::verify_all_axioms();
@@ -108,27 +117,28 @@ Key properties:
 
 ### Ternary Matrices
 
-Matrices over Z/3Z support all standard operations:
+Matrices over Z/3Z (at most 1024 rows and columns) support:
 - **Multiplication**: standard matrix product, entries reduced mod 3
-- **Determinant**: cofactor expansion, result in {-1, 0, +1}
-- **Inverse**: exists iff determinant ≠ 0, computed via adjugate
+- **Determinant**: Gaussian elimination, result in {-1, 0, +1}
+- **Inverse**: exists iff determinant ≠ 0, computed by Gauss-Jordan elimination
 - **Row reduction**: Gaussian elimination over the ternary field
 
-The key insight: since Z/3Z is a field, **all of linear algebra works**. Every result that holds for R or C has a direct analog over Z/3Z.
+Z/3Z is a field, so elimination, rank and inverses work as they do over the reals. Results that depend on ordering, length or limits do not carry over.
 
 ### Ternary Consensus
 
-In the consensus protocol, *n* agents each hold a ternary value. At each round, agents exchange values with neighbors (specified by a mixing matrix *W*) and update:
+*n* agents each hold a ternary value. At each round the votes are multiplied by a mixing matrix *W*:
 
+```text
+votes(t+1) = W · votes(t)   (mod 3)
 ```
-votes(t+1) = W · votes(t)
-```
 
-**Convergence theorem**: If the communication graph is connected and the mixing matrix *W* satisfies:
-1. *W* is row-stochastic (each row sums to 1 in Z/3Z)
-2. The spectral radius of *W - J/n* is strictly less than 1
+This is a linear map on a finite set of states, so from any start it either reaches agreement or falls into a repeating pattern. A connected graph does **not** by itself guarantee agreement. Two facts you can rely on:
 
-then consensus is reached in bounded rounds, where *J* is the all-ones matrix.
+1. If every row of *W* sums to 1 mod 3, a unanimous vote stays unanimous.
+2. If in addition all rows of *W* are equal, agreement is reached in one round. `fully_connected_mixing_matrix(n)` builds such a matrix; the value agreed on is a weighted sum mod 3, not the majority.
+
+`run_to_convergence` returns `None` when the votes repeat without agreeing or the round limit is reached.
 
 ### Balanced Ternary
 
@@ -145,13 +155,11 @@ Examples:
 | 2 | `+-` (1×3 + (-1) = 2) |
 | -2 | `-+` ((-1)×3 + 1 = -2) |
 | 5 | `+--` (1×9 + (-1)×3 + (-1) = 5) |
-| 14 | `++0-` (1×27 + 1×9 + 0×3 + (-1) = 35)... wait let me compute: actually 14 = +--+ = 1×27 + (-1)×9 + (-1)×3 + 1 = 27 - 9 - 3 + 1 = 16... no. |
-
-(The library computes these correctly — don't trust my mental arithmetic!)
+| 14 | `+---` (27 - 9 - 3 - 1 = 14) |
 
 ### Spectral Analysis
 
-Ternary matrices are lifted to complex number matrices for eigenvalue computation. The **spectral radius** — the largest absolute eigenvalue — determines consensus convergence speed. Smaller spectral radius → faster convergence.
+For matrices up to 3 × 3 the entries can be read as the real numbers -1, 0 and 1 to get complex eigenvalues and the **spectral radius**. These describe the real matrix, not the mod-3 one: they say nothing about whether or how fast the consensus step agrees. Larger or non-square matrices give an error.
 
 ---
 
@@ -160,6 +168,7 @@ Ternary matrices are lifted to complex number matrices for eigenvalue computatio
 ### `ternary` — Core Ternary Type
 
 ```rust
+# use ternary_coordination::{Ternary};
 let x = Ternary::Pos;
 let y = Ternary::Neg;
 assert_eq!(x.add(y), Ternary::Zero);    // 1 + (-1) = 0
@@ -171,22 +180,25 @@ assert_eq!(Ternary::from_i32(5), Ternary::Neg); // 5 mod 3 = 2 ≡ -1
 ### `matrix` — Ternary Matrices
 
 ```rust
+# use ternary_coordination::{Ternary, TernaryMatrix};
 let m = TernaryMatrix::from_i32_slice(3, 3, &[
     1, -1, 0,
     0, 1, 1,
     -1, 0, 1,
 ]).unwrap();
 
-let det = m.determinant();        // Some(Ternary::Pos)
+let det = m.determinant();        // Some(Ternary::Neg)
+assert_eq!(det, Some(Ternary::Neg));
 let inv = m.inverse();            // Some(TernaryMatrix)
-let (rref, rank) = m.row_echelon();
-let t = m.transpose();
+let (rref, rank) = m.row_echelon().unwrap();
+let t = m.transpose().unwrap();
 let product = m.mul(&inv.unwrap()); // = identity
 ```
 
 ### `consensus` — Consensus Protocol
 
 ```rust
+# use ternary_coordination::{Ternary, TernaryMatrix, ConsensusState};
 let mut state = ConsensusState::new(vec![
     Ternary::Pos, Ternary::Neg, Ternary::Zero,
 ]);
@@ -204,6 +216,8 @@ println!("Round {}: {:?}", state.round, state.votes);
 ### `algebra` — Algebraic Structures
 
 ```rust
+# use ternary_coordination::{Ternary, TernaryRing};
+# use ternary_coordination::algebra::{AdditiveGroup, MultiplicativeGroup, TernaryGroup};
 // Verify all ring axioms mechanically
 let (pass, failures) = TernaryRing::verify_all_axioms();
 assert!(pass); // no failures!
@@ -214,37 +228,38 @@ assert_eq!(TernaryRing::characteristic(), 3);
 
 // Group structures
 let e = <AdditiveGroup as TernaryGroup>::identity(); // Ternary::Zero
-let inv = <MultiplicativeGroup as TernaryGroup>::inv(&Ternary::Neg); // Ternary::Neg
+let inv = <MultiplicativeGroup as TernaryGroup>::inv(&Ternary::Neg); // Some(Ternary::Neg)
 ```
 
 ### `spectrum` — Eigenvalue Analysis
 
 ```rust
-use ternary_coordination::spectrum;
+use ternary_coordination::{spectrum, TernaryMatrix};
 
-let m = TernaryMatrix::identity(2);
-let eigs = spectrum::eigenvalues(&m);  // [1.0, 1.0]
-let sr = spectrum::spectral_radius(&m); // 1.0
+let m = TernaryMatrix::identity(2).unwrap();
+let eigs = spectrum::eigenvalues(&m).unwrap();  // [1.0, 1.0]
+let sr = spectrum::spectral_radius(&m).unwrap(); // 1.0
 ```
 
 ### `balance` — Balanced Ternary
 
 ```rust
+# use ternary_coordination::{BalancedTernary};
 let bt = BalancedTernary::from_i32(42);
 println!("{}", bt);       // prints balanced ternary digits (MSB first)
-assert_eq!(bt.to_i32(), 42); // roundtrip
+assert_eq!(bt.to_i32(), Some(42)); // roundtrip
 
 let a = BalancedTernary::from_i32(10);
 let b = BalancedTernary::from_i32(-3);
 let sum = a.add(&b);
-assert_eq!(sum.to_i32(), 7);
+assert_eq!(sum.to_i32(), Some(7));
 ```
 
 ---
 
 ## Testing
 
-75+ tests covering:
+The tests cover:
 
 - All 3×3 addition and multiplication combinations
 - Negation as involution
@@ -256,7 +271,6 @@ assert_eq!(sum.to_i32(), 7);
 - Balanced ternary roundtrips for small and large values
 - Balanced ternary addition (exhaustive for [-20, 20])
 - Ring/field axiom verification
-- Serde serialization roundtrips on all public types
 
 ```bash
 cargo test
@@ -266,9 +280,9 @@ cargo test
 
 ## Serde Support
 
-All public types derive `Serialize` and `Deserialize`:
+`Ternary`, `TernaryMatrix`, `BalancedTernary` and `ConsensusState` derive or implement `Serialize` and `Deserialize`. A matrix whose shape does not match its data fails to load. With `serde_json` in your own project:
 
-```rust
+```rust,ignore
 use ternary_coordination::Ternary;
 
 let json = serde_json::to_string(&Ternary::Pos).unwrap();
@@ -280,7 +294,7 @@ assert_eq!(t, Ternary::Pos);
 
 ## Zero External Dependencies
 
-The only dependency is `serde` for serialization. All math is implemented from scratch — no BLAS, no LAPACK, no number theory crates. The entire implementation is ~2,500 lines of pure Rust.
+The only dependency is `serde` for serialization. All math is implemented from scratch — no BLAS, no LAPACK, no number theory crates.
 
 ---
 
@@ -292,7 +306,6 @@ MIT
 
 ## Acknowledgments
 
-- **Nikolai Brusentsov** and the Setun team at Moscow State University (1958) for building the first balanced ternary computer
+- **Nikolai Brusentsov** and the Setun team at Moscow State University (1958)
 - **Donald Knuth** for his advocacy of balanced ternary in *The Art of Computer Programming*
-- **George Stibitz** for early work on ternary logic circuits
 - The **Z/3Z** field, smallest gift that keeps on giving

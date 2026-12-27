@@ -11,26 +11,40 @@ pub struct TernaryRing;
 
 impl TernaryRing {
     /// The additive identity (0).
-    pub fn zero() -> Ternary { Ternary::Zero }
-    
+    pub fn zero() -> Ternary {
+        Ternary::Zero
+    }
+
     /// The multiplicative identity (1).
-    pub fn one() -> Ternary { Ternary::Pos }
-    
+    pub fn one() -> Ternary {
+        Ternary::Pos
+    }
+
     /// Addition in the ring.
-    pub fn add(a: Ternary, b: Ternary) -> Ternary { a.add(b) }
-    
+    pub fn add(a: Ternary, b: Ternary) -> Ternary {
+        a.add(b)
+    }
+
     /// Multiplication in the ring.
-    pub fn mul(a: Ternary, b: Ternary) -> Ternary { a.mul(b) }
-    
+    pub fn mul(a: Ternary, b: Ternary) -> Ternary {
+        a.mul(b)
+    }
+
     /// Additive inverse.
-    pub fn neg(a: Ternary) -> Ternary { a.neg() }
-    
+    pub fn neg(a: Ternary) -> Ternary {
+        a.neg()
+    }
+
     /// Subtraction.
-    pub fn sub(a: Ternary, b: Ternary) -> Ternary { a.sub(b) }
+    pub fn sub(a: Ternary, b: Ternary) -> Ternary {
+        a.sub(b)
+    }
 
     /// Verify closure: all operations produce elements in {-1, 0, 1}.
     /// (Trivially true by the type system, but we verify the algebraic properties.)
-    pub fn verify_closure() -> bool { true }
+    pub fn verify_closure() -> bool {
+        true
+    }
 
     /// Verify associativity of addition: (a+b)+c = a+(b+c) for all a,b,c.
     pub fn verify_add_associativity() -> bool {
@@ -154,19 +168,37 @@ impl TernaryRing {
     /// Verify ALL ring axioms. Returns (passed, list_of_failures).
     pub fn verify_all_axioms() -> (bool, Vec<&'static str>) {
         let mut failures = Vec::new();
-        if !Self::verify_add_associativity() { failures.push("add associativity"); }
-        if !Self::verify_mul_associativity() { failures.push("mul associativity"); }
-        if !Self::verify_add_commutativity() { failures.push("add commutativity"); }
-        if !Self::verify_mul_commutativity() { failures.push("mul commutativity"); }
-        if !Self::verify_distributivity() { failures.push("distributivity"); }
-        if !Self::verify_additive_identity() { failures.push("additive identity"); }
-        if !Self::verify_multiplicative_identity() { failures.push("multiplicative identity"); }
-        if !Self::verify_additive_inverse() { failures.push("additive inverse"); }
+        if !Self::verify_add_associativity() {
+            failures.push("add associativity");
+        }
+        if !Self::verify_mul_associativity() {
+            failures.push("mul associativity");
+        }
+        if !Self::verify_add_commutativity() {
+            failures.push("add commutativity");
+        }
+        if !Self::verify_mul_commutativity() {
+            failures.push("mul commutativity");
+        }
+        if !Self::verify_distributivity() {
+            failures.push("distributivity");
+        }
+        if !Self::verify_additive_identity() {
+            failures.push("additive identity");
+        }
+        if !Self::verify_multiplicative_identity() {
+            failures.push("multiplicative identity");
+        }
+        if !Self::verify_additive_inverse() {
+            failures.push("additive inverse");
+        }
         (failures.is_empty(), failures)
     }
 
     /// The characteristic of Z/3Z is 3: 1 + 1 + 1 = 0.
-    pub fn characteristic() -> usize { 3 }
+    pub fn characteristic() -> usize {
+        3
+    }
 
     /// Verify: 1 + 1 + 1 = 0 (characteristic 3).
     pub fn verify_characteristic() -> bool {
@@ -179,7 +211,7 @@ pub trait TernaryGroup {
     type Element;
     fn identity() -> Self::Element;
     fn op(a: &Self::Element, b: &Self::Element) -> Self::Element;
-    fn inv(a: &Self::Element) -> Self::Element;
+    fn inv(a: &Self::Element) -> Option<Self::Element>;
 }
 
 /// The additive group of Z/3Z.
@@ -187,9 +219,15 @@ pub struct AdditiveGroup;
 
 impl TernaryGroup for AdditiveGroup {
     type Element = Ternary;
-    fn identity() -> Ternary { Ternary::Zero }
-    fn op(a: &Ternary, b: &Ternary) -> Ternary { a.add(*b) }
-    fn inv(a: &Ternary) -> Ternary { a.neg() }
+    fn identity() -> Ternary {
+        Ternary::Zero
+    }
+    fn op(a: &Ternary, b: &Ternary) -> Ternary {
+        a.add(*b)
+    }
+    fn inv(a: &Ternary) -> Option<Ternary> {
+        Some(a.neg())
+    }
 }
 
 /// The multiplicative group of Z/3Z (excluding zero).
@@ -197,14 +235,20 @@ pub struct MultiplicativeGroup;
 
 impl TernaryGroup for MultiplicativeGroup {
     type Element = Ternary;
-    fn identity() -> Ternary { Ternary::Pos }
-    fn op(a: &Ternary, b: &Ternary) -> Ternary { a.mul(*b) }
-    fn inv(a: &Ternary) -> Ternary { a.inv().expect("nonzero has inverse") }
+    fn identity() -> Ternary {
+        Ternary::Pos
+    }
+    fn op(a: &Ternary, b: &Ternary) -> Ternary {
+        a.mul(*b)
+    }
+    fn inv(a: &Ternary) -> Option<Ternary> {
+        a.inv()
+    }
 }
 
 /// A ternary module: vectors over Z/3Z.
 pub trait TernaryModule {
-    fn zero(dim: usize) -> Vec<Ternary>;
+    fn zero(dim: usize) -> Option<Vec<Ternary>>;
     fn add(a: &[Ternary], b: &[Ternary]) -> Option<Vec<Ternary>>;
     fn scale(scalar: Ternary, v: &[Ternary]) -> Vec<Ternary>;
 }
@@ -213,12 +257,14 @@ pub trait TernaryModule {
 pub struct VectorModule;
 
 impl TernaryModule for VectorModule {
-    fn zero(dim: usize) -> Vec<Ternary> {
-        vec![Ternary::Zero; dim]
+    fn zero(dim: usize) -> Option<Vec<Ternary>> {
+        (dim <= 1 << 20).then(|| vec![Ternary::Zero; dim])
     }
 
     fn add(a: &[Ternary], b: &[Ternary]) -> Option<Vec<Ternary>> {
-        if a.len() != b.len() { return None; }
+        if a.len() != b.len() {
+            return None;
+        }
         Some(a.iter().zip(b.iter()).map(|(&x, &y)| x.add(y)).collect())
     }
 
@@ -296,28 +342,37 @@ mod tests {
     fn test_additive_group() {
         let e = AdditiveGroup::identity();
         assert_eq!(e, Ternary::Zero);
-        assert_eq!(AdditiveGroup::op(&Ternary::Pos, &Ternary::Neg), Ternary::Zero);
-        assert_eq!(AdditiveGroup::inv(&Ternary::Pos), Ternary::Neg);
+        assert_eq!(
+            AdditiveGroup::op(&Ternary::Pos, &Ternary::Neg),
+            Ternary::Zero
+        );
+        assert_eq!(AdditiveGroup::inv(&Ternary::Pos).unwrap(), Ternary::Neg);
     }
 
     #[test]
     fn test_multiplicative_group() {
         let e = MultiplicativeGroup::identity();
         assert_eq!(e, Ternary::Pos);
-        assert_eq!(MultiplicativeGroup::op(&Ternary::Neg, &Ternary::Neg), Ternary::Pos);
-        assert_eq!(MultiplicativeGroup::inv(&Ternary::Neg), Ternary::Neg);
+        assert_eq!(
+            MultiplicativeGroup::op(&Ternary::Neg, &Ternary::Neg),
+            Ternary::Pos
+        );
+        assert_eq!(
+            MultiplicativeGroup::inv(&Ternary::Neg).unwrap(),
+            Ternary::Neg
+        );
     }
 
     #[test]
     fn test_vector_module() {
-        let zero = VectorModule::zero(3);
+        let zero = VectorModule::zero(3).unwrap();
         assert_eq!(zero, vec![Ternary::Zero; 3]);
-        
+
         let a = vec![Ternary::Pos, Ternary::Neg, Ternary::Zero];
         let b = vec![Ternary::Pos, Ternary::Pos, Ternary::Pos];
         let sum = VectorModule::add(&a, &b).unwrap();
         assert_eq!(sum, vec![Ternary::Neg, Ternary::Zero, Ternary::Pos]);
-        
+
         let scaled = VectorModule::scale(Ternary::Neg, &a);
         assert_eq!(scaled, vec![Ternary::Neg, Ternary::Pos, Ternary::Zero]);
     }
