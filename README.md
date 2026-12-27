@@ -298,6 +298,14 @@ The only dependency is `serde` for serialization. All math is implemented from s
 
 ---
 
+## Links
+
+- API docs: https://docs.rs/ternary-coordination
+- crates.io: https://crates.io/crates/ternary-coordination
+- Sibling crate: [ternary-mud](https://crates.io/crates/ternary-mud)
+- Sibling crate: [ternary-bayesian](https://crates.io/crates/ternary-bayesian)
+- Sibling crate: [ternary-gauge-theory](https://crates.io/crates/ternary-gauge-theory)
+
 ## License
 
 MIT
