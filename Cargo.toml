@@ -9,6 +9,9 @@ keywords = ["ternary", "consensus", "algebra", "matrix", "balanced"]
 categories = ["mathematics", "algorithms"]
 exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/", ".github/"]
 
+homepage = "https://github.com/SuperInstance/ternary-coordination"
+documentation = "https://docs.rs/ternary-coordination"
+readme = "README.md"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 
